@@ -1,0 +1,54 @@
+# CMake / 编译输出
+/build/
+/out/
+/cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+CMakeUserPresets.json
+cmake_install.cmake
+compile_commands.json
+install_manifest.txt
+CTestTestfile.cmake
+Testing/
+_deps/
+
+# 发布产物
+/publish/
+/dist/
+/.pack-out/
+/.tmp/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+*.aps
+ipch/
+x64/
+Win32/
+Debug/
+Release/
+
+# 编译中间文件（若有人在源码目录直接编）
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.idb
+*.ipch
+*.tlog
+*.recipe
+*.lastbuildstate
+
+# IDE
+.idea/
+.cache/
+
+# 系统文件
+Thumbs.db
+Desktop.ini
+*.log
