@@ -35,3 +35,11 @@ build\Release\RestMoment.exe
 
 - `--minimized` / `--autostart`：启动后进托盘
 - `--uninstall`：卸载向导
+
+## 🌐 在线工具
+
+如果这个项目对你有帮助，也可以看看我的在线工具站：
+
+👉 [OTool - 在线工具箱](https://www.otool.net.cn)
+
+提供 JSON 格式化、MD5、网速测试、HTTP 调试、文本处理等实用在线工具。
