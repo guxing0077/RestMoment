@@ -1,6 +1,7 @@
 #include "Uninstall.h"
 #include "AppPaths.h"
 #include <windows.h>
+#include <tlhelp32.h>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -44,10 +45,34 @@ namespace {
     RegDeleteTreeW(HKEY_CURRENT_USER,
       L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{A8F3C2E1-9B4D-4F6A-8E2C-1D0B7A5C3F91}_is1");
   }
+
+  /** 结束除当前进程外的所有 RestMoment.exe，避免卸载后托盘进程仍在 */
+  void TerminateOtherInstances() {
+    DWORD self = GetCurrentProcessId();
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return;
+
+    PROCESSENTRY32W pe{ sizeof(pe) };
+    if (Process32FirstW(snap, &pe)) {
+      do {
+        if (_wcsicmp(pe.szExeFile, L"RestMoment.exe") != 0) continue;
+        if (pe.th32ProcessID == self) continue;
+        HANDLE proc = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
+        if (!proc) continue;
+        TerminateProcess(proc, 0);
+        WaitForSingleObject(proc, 3000);
+        CloseHandle(proc);
+      } while (Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+  }
 }
 
 namespace UninstallService {
   void Run(bool deleteLocalConfig) {
+    // 先停掉正在运行的主进程，再清理文件/注册表
+    TerminateOtherInstances();
+
     AutoStartService::SetEnabled(false);
     TryDelete(AppPaths::StartMenuShortcut());
     TryDelete(AppPaths::DesktopShortcut());

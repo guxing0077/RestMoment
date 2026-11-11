@@ -61,6 +61,7 @@ namespace {
     RECT monitor{};
     UINT_PTR focusTimer = 0;
     wchar_t lastCd[32]{};
+    wchar_t lastClock[32]{};
     RECT cardRc{};
   };
 
@@ -86,11 +87,18 @@ namespace {
   }
 
   void GetForceCardRect(const RECT& client, RECT& card) {
-    const int cw = 480, ch = 320;
+    const int cw = 480, ch = 360;
     card.left = (client.right - cw) / 2;
     card.top = (client.bottom - ch) / 2;
     card.right = card.left + cw;
     card.bottom = card.top + ch;
+  }
+
+  /** 格式化当前系统时间 HH:MM:SS */
+  void FormatSystemClock(wchar_t* buf, size_t n) {
+    SYSTEMTIME st{};
+    GetLocalTime(&st);
+    swprintf_s(buf, n, L"%02d:%02d:%02d", st.wHour, st.wMinute, st.wSecond);
   }
 
   void PaintForceContent(HWND hwnd, ForceState* st, HDC hdc, const RECT& rc) {
@@ -102,8 +110,9 @@ namespace {
     g.FillRectangle(&black, 0, 0, rc.right, rc.bottom);
     Theme::DrawImageCover(g, WallpaperCarousel::Instance().Current(), rc.right, rc.bottom);
 
-    if (!st || !st->primary) return;
+    if (!st) return;
 
+    // 所有屏幕绘制相同内容（标题 / 倒计时 / 系统时间）
     RECT cardRc{};
     GetForceCardRect(rc, cardRc);
     st->cardRc = cardRc;
@@ -119,6 +128,7 @@ namespace {
     Gdiplus::Font titleFont(ff, 28, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
     Gdiplus::Font bodyFont(ff, 15, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font countFont(ff, 48, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
+    Gdiplus::Font clockFont(ff, 22, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font hintFont(ff, 12, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
 
     Gdiplus::SolidBrush textBrush(Theme::Gp(Theme::Text));
@@ -129,20 +139,28 @@ namespace {
     center.SetAlignment(Gdiplus::StringAlignmentCenter);
     center.SetLineAlignment(Gdiplus::StringAlignmentCenter);
 
-    Gdiplus::RectF rTitle((Gdiplus::REAL)(x + 40), (Gdiplus::REAL)(y + 40), (Gdiplus::REAL)(cw - 80), 40);
+    Gdiplus::RectF rTitle((Gdiplus::REAL)(x + 40), (Gdiplus::REAL)(y + 36), (Gdiplus::REAL)(cw - 80), 40);
     g.DrawString(st->settings.ReminderTitle.c_str(), -1, &titleFont, rTitle, &center, &textBrush);
 
-    Gdiplus::RectF rBody((Gdiplus::REAL)(x + 40), (Gdiplus::REAL)(y + 88), (Gdiplus::REAL)(cw - 80), 56);
+    Gdiplus::RectF rBody((Gdiplus::REAL)(x + 40), (Gdiplus::REAL)(y + 80), (Gdiplus::REAL)(cw - 80), 48);
     g.DrawString(st->settings.ReminderContent.c_str(), -1, &bodyFont, rBody, &center, &mutedBrush);
 
     wchar_t cd[32]{};
     if (st->engine) FormatMmSs(st->engine->Remaining(), cd, 32);
     else wcscpy_s(cd, L"00:00");
     wcscpy_s(st->lastCd, cd);
-    Gdiplus::RectF rCd((Gdiplus::REAL)x, (Gdiplus::REAL)(y + 160), (Gdiplus::REAL)cw, 70);
+    Gdiplus::RectF rCd((Gdiplus::REAL)x, (Gdiplus::REAL)(y + 140), (Gdiplus::REAL)cw, 64);
     g.DrawString(cd, -1, &countFont, rCd, &center, &accentBrush);
 
-    Gdiplus::RectF rHint((Gdiplus::REAL)(x + 40), (Gdiplus::REAL)(y + 250), (Gdiplus::REAL)(cw - 80), 28);
+    wchar_t clock[32]{};
+    FormatSystemClock(clock, 32);
+    wcscpy_s(st->lastClock, clock);
+    wchar_t clockLine[64]{};
+    swprintf_s(clockLine, L"当前时间  %s", clock);
+    Gdiplus::RectF rClock((Gdiplus::REAL)(x + 40), (Gdiplus::REAL)(y + 214), (Gdiplus::REAL)(cw - 80), 36);
+    g.DrawString(clockLine, -1, &clockFont, rClock, &center, &textBrush);
+
+    Gdiplus::RectF rHint((Gdiplus::REAL)(x + 40), (Gdiplus::REAL)(y + 280), (Gdiplus::REAL)(cw - 80), 28);
     g.DrawString(L"请稍作休息，倒计时结束后自动恢复", -1, &hintFont, rHint, &center, &mutedBrush);
   }
 
@@ -600,11 +618,11 @@ namespace {
           L"即将从本机移除 RestMoment。程序文件、快捷方式与开机自启将被清除。",
           WS_CHILD | WS_VISIBLE, x, 60, contentW, 48, hwnd, (HMENU)IDC_UNINSTALL_DESC, inst, nullptr);
 
-        // 与原版一致：默认勾选「同时删除本地配置」
+        // 默认不删除配置，由用户自行勾选
         HWND chk = CreateWindowW(L"BUTTON", L"同时删除本地配置",
           WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
           x, 160, contentW, 26, hwnd, (HMENU)IDC_DELETE_CONFIG, inst, nullptr);
-        CheckDlgButton(hwnd, IDC_DELETE_CONFIG, BST_CHECKED);
+        CheckDlgButton(hwnd, IDC_DELETE_CONFIG, BST_UNCHECKED);
 
         std::wstring path = L"配置目录：" + AppPaths::Root();
         HWND pathHwnd = CreateWindowW(L"STATIC", path.c_str(), WS_CHILD | WS_VISIBLE,
@@ -961,14 +979,16 @@ void ForceBreak_NotifyWallpaperChanged(HWND hwnd) {
 
 void ForceBreak_OnEngineTick(HWND hwnd) {
   auto* st = reinterpret_cast<ForceState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-  if (!st || !st->primary || !st->engine) return;
+  if (!st || !st->engine) return;
   wchar_t cd[32]{};
   FormatMmSs(st->engine->Remaining(), cd, 32);
-  if (wcscmp(cd, st->lastCd) == 0) return;
+  wchar_t clock[32]{};
+  FormatSystemClock(clock, 32);
+  // 倒计时或系统秒变化时刷新卡片（各屏幕均刷新）
+  if (wcscmp(cd, st->lastCd) == 0 && wcscmp(clock, st->lastClock) == 0) return;
   RECT client{};
   GetClientRect(hwnd, &client);
   RECT card{};
   GetForceCardRect(client, card);
-  // 只刷新卡片区域，避免整屏闪
   InvalidateRect(hwnd, &card, FALSE);
 }
